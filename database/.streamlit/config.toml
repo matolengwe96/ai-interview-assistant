@@ -1,0 +1,12 @@
+[theme]
+primaryColor="#4B8BBE"
+backgroundColor="#f5f5f5"
+secondaryBackgroundColor="#ffffff"
+textColor="#000000"
+font="sans serif"
+
+[server]
+headless = true
+
+[pages]
+# Custom order or display names
