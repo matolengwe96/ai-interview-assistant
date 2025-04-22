@@ -35,51 +35,65 @@ if st.button("➕ Add New Project"):
 
 # Show Add Project Form
 if st.session_state["show_add_form"]:
-    with st.expander("➕ Add New Project Form", expanded=True):
-        with st.form("add_project_form"):
-            project_id = st.text_input("Project ID", value=f"P{uuid.uuid4().hex[:4].upper()}")
-            name = st.text_input("Project Name")
-            description = st.text_area("Project Description", height=150)
-            start_date = st.date_input("Start Date", value=date.today())
+    with st.form("add_project_form"):
+        st.subheader("➕ Add New Project")
 
-            st.markdown("### Add Initial Team Members")
+        project_id = st.text_input("Project ID", value=f"P{uuid.uuid4().hex[:4].upper()}")
+        name = st.text_input("Project Name")
+        description = st.text_area("Project Description", height=150)
+        start_date = st.date_input("Start Date", value=date.today())
 
-            team = []
-            for i in range(3):
-                with st.expander(f"Team Member {i+1}", expanded=False):
-                    member_name = st.text_input(f"Name #{i+1}", key=f"name_{i}")
-                    member_role = st.text_input(f"Role #{i+1}", key=f"role_{i}")
-                    member_skillset = st.text_input(f"Skillset (comma-separated) #{i+1}", key=f"skill_{i}")
-                    member_vacant = st.checkbox(f"Is this position vacant? #{i+1}", key=f"vacant_{i}")
+        st.markdown("### Add Initial Team Members")
 
-                    if member_name or member_role or member_skillset:
-                        team.append({
-                            "Name": member_name,
-                            "Role": member_role,
-                            "Skillset": [s.strip() for s in member_skillset.split(",") if s.strip()],
-                            "Vacant": member_vacant
-                        })
+        team = []
+        for i in range(3):
+            st.markdown(f"#### Team Member {i+1}")
+            member_name = st.text_input(f"Name #{i+1}", key=f"name_{i}")
+            member_role = st.text_input(f"Role #{i+1}", key=f"role_{i}")
+            member_skillset = st.text_input(f"Skillset (comma-separated) #{i+1}", key=f"skill_{i}")
+            member_vacant = st.checkbox(f"Is this position vacant? #{i+1}", key=f"vacant_{i}")
 
+            if member_name or member_role or member_skillset:
+                team.append({
+                    "Name": member_name,
+                    "Role": member_role,
+                    "Skillset": [s.strip() for s in member_skillset.split(",") if s.strip()],
+                    "Vacant": member_vacant
+                })
+
+        # Submit + Cancel buttons side by side
+        col1, col2 = st.columns([1, 1])
+        with col1:
             submitted = st.form_submit_button("Add Project")
+        with col2:
+            cancel = st.form_submit_button("Cancel")
 
-            if submitted:
-                if not name or not description:
-                    st.error("Please complete the required fields.")
+        if submitted:
+            if not name or not description:
+                st.error("Please complete the required fields.")
+            else:
+                project_data = {
+                    "ProjectID": project_id,
+                    "Name": name,
+                    "Description": description,
+                    "StartDate": str(start_date),
+                    "Team": team
+                }
+                success = add_project(project_data)
+                if success:
+                    st.success(f"✅ Project '{name}' added successfully!")
+                    st.balloons()
+                    st.session_state["show_add_form"] = False  # hide form again
                 else:
-                    project_data = {
-                        "ProjectID": project_id,
-                        "Name": name,
-                        "Description": description,
-                        "StartDate": str(start_date),
-                        "Team": team
-                    }
-                    success = add_project(project_data)
-                    if success:
-                        st.success(f"✅ Project '{name}' added successfully!")
-                        st.balloons()
-                        st.session_state["show_add_form"] = False  # hide form again
-                    else:
-                        st.error("❌ Failed to add project. Check logs or permissions.")
+                    st.error("❌ Failed to add project. Check logs or permissions.")
+
+        # Cancel logic
+        elif cancel:
+            st.session_state["show_add_form"] = False
+            st.warning("❌ Project creation cancelled.")
+            st.experimental_rerun()
+
+
 
 # Show Projects Table
 projects = get_all_projects()
