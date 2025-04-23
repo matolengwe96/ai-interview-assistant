@@ -1,0 +1,12 @@
+boto3
+streamlit
+pandas
+langchain 
+langchain_aws
+uuid
+fitz
+re
+os
+datetime
+tempfile
+PyMuPDF

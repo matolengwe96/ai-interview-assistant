@@ -1,10 +1,16 @@
 import boto3
-import fitz  # PyMuPDF
+import fitz  #this is from PyMuPDF
 import re
-from uuid import uuid4
-from datetime import datetime
+import ast
 import os
 import tempfile
+from uuid import uuid4
+from datetime import datetime
+from decimal import Decimal
+from langchain_aws import ChatBedrock #For populating the skillset column
+from langchain_aws import BedrockEmbeddings #For populating the Embeddings column
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
 
 # AWS setup
 dynamodb = boto3.resource('dynamodb')
@@ -21,6 +27,7 @@ folders = [
 # ─────────────────────────────────────────────────────
 # 1. DELETE ALL ITEMS FIRST (for clean seeding)
 # ─────────────────────────────────────────────────────
+# Don't call this method unless you want to delete the items.
 def delete_all_items():
     print("🔁 Deleting existing candidates...")
     scan = table.scan()
@@ -42,9 +49,7 @@ def extract_text_with_fitz(bucket, key):
 
     # Extract text from PDF using Fitz
     doc = fitz.open(local_path)
-    text = ""
-    for page in doc:
-        text += page.get_text()
+    text = "".join([page.get_text() for page in doc])
     doc.close()
 
     os.remove(local_path)
@@ -64,13 +69,66 @@ def parse_name(text):
     return "Unknown"
 
 # ─────────────────────────────────────────────────────
-# 4. Parse all fields from resume text
+# 4. Parse all fields from resume text 
 # ─────────────────────────────────────────────────────
+# Initialize Claude via Bedrock
+#llm = ChatBedrock(model_id="anthropic.claude-3-sonnet-20240229-v1:0", region_name="eu-central-1") #tried to use sonnet
+llm = ChatBedrock(model_id="anthropic.claude-3-haiku-20240307-v1:0", region_name="eu-central-1") #had to use haiku, after trying both types of sonnet
+#llm = ChatBedrock(model_id="anthropic.claude-3-7-sonnet-20250219-v1:0", region_name="eu-central-1") #got granted sonnet
+
+# Define prompt template
+skill_prompt = ChatPromptTemplate.from_template("""
+You are an AI assistant that extracts a clean list of technical and professional skills from resumes 
+for use in an automated HR system.
+
+Return ONLY a valid, comma-separated Python list of unique skills — no explanations, headers, or surrounding text. 
+Avoid phrases like "Here is a list of skills" or "This resume contains..." and do not wrap the response in markdown.
+
+Resume:
+\"\"\"{resume_text}\"\"\"
+""")
+
+# Output parser
+parser = StrOutputParser()
+
+# Chain: Prompt + LLM + Parser
+skill_extraction_chain = skill_prompt | llm | parser
+
+# Function to call from the resume parser
+
+def extract_skills_with_claude(resume_text):
+    try:
+        raw_output = skill_extraction_chain.invoke({"resume_text": resume_text})
+        print(f"\n🧠 Claude raw output:\n{raw_output}\n")
+
+        # 1. Remove LLM chatter and common noise
+        cleaned_output = re.sub(
+            r"(here\s+is\s+(a\s+)?(python\s+)?list.*?:|technical\s+skills|professional\s+skills|"
+            r"extracted\s+from\s+the\s+resume|resume\s+text\s*:?|skills\s+list\s*:?|\[|\])",
+            "",
+            raw_output,
+            flags=re.IGNORECASE
+        )
+
+        # 2. Remove extra quotes and whitespace
+        cleaned_output = re.sub(r"\"|\'", "", cleaned_output).strip()
+
+        # 3. Split by comma or newline, clean each entry
+        skills_list = [s.strip() for s in re.split(r",|\n", cleaned_output) if s.strip()]
+
+        # 4. Return a unique, cleaned set of skills
+        return list(set(skills_list))
+
+    except Exception as e:
+        print("LLM extraction failed:", e)
+        return []
+
+    
 def parse_resume_text(text, object_key, role):
     name = parse_name(text)
     email_match = re.search(r'[\w\.-]+@[\w\.-]+', text)
     phone_match = re.search(r'(\+\d{1,3}[-\s]?)?\(?\d{1,4}\)?[-\s.]?\d{3,4}[-\s.]?\d{3,4}', text)
-    skills_match = re.findall(r'(TensorFlow Lite|ROS|OpenCV|PyTorch|C\+\+|Embedded ML|Edge AI)', text)
+    skills_match = extract_skills_with_claude(text)
 
     return {
         "CandidateID": str(uuid4()),
@@ -80,7 +138,11 @@ def parse_resume_text(text, object_key, role):
         "RoleAppliedFor": role,
         "Skillset": list(set(skills_match)),
         "ResumeS3Key": object_key,
-        "CreatedAt": datetime.utcnow().isoformat()
+        "CreatedAt": datetime.utcnow().isoformat(),
+        "Embedding": [],  # placeholder for future embedding logic
+        "ShortlistStatus": "Pre-round 1",
+        "ApplicationStatus": "Pending",
+        "FeedbackLink": ""
     }
 
 # ─────────────────────────────────────────────────────
@@ -95,7 +157,7 @@ def insert_candidate_into_db(candidate_data):
 # 6. Main process: Delete → Extract → Parse → Insert
 # ─────────────────────────────────────────────────────
 def seed_candidates():
-    delete_all_items()
+    #delete_all_items() Only uncomment if you really want to delete all items
     
     # 🟢 Declare once, outside the folder loop
     inserted_count = 0
@@ -129,6 +191,154 @@ def seed_candidates():
             print(f" - {s}")
     else:
         print("🎉 All files processed successfully!")
+
+# ─────────────────────────────────────────────────────
+# 7. Update Process: Don't delete the existing items!
+#       Only update the skillset column 
+# ─────────────────────────────────────────────────────
+
+def update_skillsets_only():
+    print("🔍 Updating Skillset column only...")
+
+    response = table.scan()
+    updated = 0
+    failed = []
+
+    for item in response.get("Items", []):
+        try:
+            key = item["CandidateID"]
+            resume_key = item["ResumeS3Key"]
+            text = extract_text_with_fitz(bucket_name, resume_key)
+            skills = extract_skills_with_claude(text)
+
+            table.update_item(
+                Key={"CandidateID": key},
+                UpdateExpression="SET Skillset = :skills",
+                ExpressionAttributeValues={":skills": skills}
+            )
+
+            print(f"✅ Updated skillset for {item.get('Name', 'Unknown')}")
+            updated += 1
+        except Exception as e:
+            print(f"❌ Failed for {item.get('Name', 'Unknown')} ({item.get('ResumeS3Key')}): {e}")
+            failed.append(item.get("CandidateID"))
+
+    print(f"\n🎯 Finished updating skillsets.")
+    print(f"✅ {updated} candidates updated successfully.")
+    if failed:
+        print(f"⚠️ {len(failed)} updates failed.")
+
+
+# ─────────────────────────────────────────────────────
+# 8. Add new fields
+# ─────────────────────────────────────────────────────
+
+def add_new_fields_to_existing_candidates():
+    print("🧩 Adding new fields to existing candidates...")
+
+    response = table.scan()
+    for item in response.get("Items", []):
+        candidate_id = item["CandidateID"]
+        update_expression = []
+        expression_values = {}
+
+        # Only add fields if they don't exist
+        if "Embedding" not in item:
+            update_expression.append("Embedding = :embedding")
+            expression_values[":embedding"] = []
+
+        if "ShortlistStatus" not in item:
+            update_expression.append("ShortlistStatus = :shortlist")
+            expression_values[":shortlist"] = "Pre-round 1"
+
+        if "ApplicationStatus" not in item:
+            update_expression.append("ApplicationStatus = :status")
+            expression_values[":status"] = "Pending"
+
+        if "FeedbackLink" not in item:
+            update_expression.append("FeedbackLink = :link")
+            expression_values[":link"] = ""
+
+        if update_expression:
+            update_expr = "SET " + ", ".join(update_expression)
+            table.update_item(
+                Key={"CandidateID": candidate_id},
+                UpdateExpression=update_expr,
+                ExpressionAttributeValues=expression_values
+            )
+            print(f"✅ Updated candidate {item.get('Name')} with new fields.")
+        else:
+            print(f"ℹ️ Candidate {item.get('Name')} already has all new fields.")
+
+# ─────────────────────────────────────────────────────
+# 8. Populate individual columns
+# ─────────────────────────────────────────────────────
+
+embedder = BedrockEmbeddings(model_id="amazon.titan-embed-text-v1", region_name="eu-central-1")
+
+def format_embedding_input(role, skillset):
+    return f"{role}: {', '.join(skillset)}"
+
+def update_candidate_embeddings():
+    print("🧠 Generating and saving embeddings for all candidates...")
+
+    response = table.scan()
+    candidates = response.get("Items", [])
+    updated = 0
+    skipped = []
+
+    for item in candidates:
+        try:
+            candidate_id = item["CandidateID"]
+            role = item.get("RoleAppliedFor", "")
+            skillset = item.get("Skillset", [])
+            text_input = format_embedding_input(role, skillset)
+
+            # Get embedding and convert to Decimal for DynamoDB
+            embedding = embedder.embed_query(text_input)
+            embedding_decimal = [Decimal(str(x)) for x in embedding]
+
+            # Save back to DynamoDB
+            table.update_item(
+                Key={"CandidateID": candidate_id},
+                UpdateExpression="SET Embedding = :e",
+                ExpressionAttributeValues={":e": embedding_decimal}
+            )
+
+            print(f"✅ Updated embedding for: {item.get('Name', 'Unknown')}")
+            updated += 1
+
+        except Exception as e:
+            print(f"❌ Failed for {item.get('Name', 'Unknown')} ({candidate_id}): {e}")
+            skipped.append(candidate_id)
+
+    print(f"\n🎯 Finished updating embeddings.")
+    print(f"✅ {updated} candidates updated.")
+    if skipped:
+        print(f"⚠️ Skipped {len(skipped)} candidates.")
+
 # Run it!
 if __name__ == "__main__":
-    seed_candidates()
+    # ⚠️ Only uncomment this when you actually want to wipe and re-seed
+    # seed_candidates()
+
+    #This is the function we want to call to update the skillset only.
+    #update_skillsets_only()
+
+    #This is the third function I added when I wanted to add new columns I didn't seed initially.
+    #add_new_fields_to_existing_candidates()
+
+    update_candidate_embeddings()
+
+# ─────────────────────────────────────────────────────
+# 8. Examples of the output of skillset
+# ─────────────────────────────────────────────────────
+
+#[ { "S" : "Here is the list of technical and professional skills extracted from the resume:\n\n[\"Data Engineering\"" }, { "S" : "\"GCP\"" }, { "S" : "\"BigQuery\"" }, { "S" : "\"dbt\"" }, { "S" : "\"SQL\"" }, { "S" : "\"Tableau\"" }, { "S" : "\"Google Cloud Data Engineer\"]" } ]
+
+#  Updating Skillset column only...
+
+# 🧠 Claude raw output: Here is the list of technical and professional skills extracted from the resume:
+
+# ["Data Engineering", "GCP", "BigQuery", "dbt", "SQL", "Tableau", "Google Cloud Data Engineer"]
+# ✅ Updated skillset for Ayako Nakamura
