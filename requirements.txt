@@ -10,3 +10,4 @@ os
 datetime
 tempfile
 PyMuPDF
+decimal

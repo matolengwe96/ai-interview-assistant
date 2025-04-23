@@ -5,5 +5,5 @@ st.set_page_config(page_title="Talent App", page_icon="🌐", layout="wide") #th
 
 st.title("Welcome to the Talent Management Portal 👋")
 
-st.markdown("Use the top-left menu to navigate to Projects, Candidates, Vacancies, or Feedback.")
+st.markdown("Use the left menu to navigate to Projects, Candidates, Vacancies, or Feedback.")
 
