@@ -1,61 +1,58 @@
-import boto3
-from decimal import Decimal
-from difflib import SequenceMatcher
-import pandas as pd
+# import boto3
+# from decimal import Decimal
+# from difflib import SequenceMatcher
+# import pandas as pd
 # put some data that makes it queryable.
 # I need to find people that are capable of doing data engineering. 
 # Chatbot.
+import boto3
+from textblob import TextBlob
+from decimal import Decimal
 
-# Load Excel file (adjust path to match your local project structure)
-file_path = "database/Interview feedback.xlsx"
-feedback_df = pd.read_excel(file_path, sheet_name="Sheet1")
-
-# Initialize DynamoDB
+# ─────────────────────────────────────────────
+# Initialize DynamoDB tables
+# ─────────────────────────────────────────────
 dynamodb = boto3.resource("dynamodb")
 candidate_table = dynamodb.Table("Candidates")
 feedback_table = dynamodb.Table("Feedback")
 
+# ─────────────────────────────────────────────
 # Load all candidates
+# ─────────────────────────────────────────────
 response = candidate_table.scan()
 candidates = response.get("Items", [])
 
-# Fuzzy matching function
-def similarity(a, b):
-    return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+# ─────────────────────────────────────────────
+# Loop through candidates with feedback summary
+# ─────────────────────────────────────────────
+for c in candidates:
+    feedback_summary = c.get("FeedbackSummary", "").strip()
 
-# Iterate over feedback rows
-for _, row in feedback_df.iterrows():
-    seniority = row["Seniority Level"]
-    feedback_text = row["Feedback Summary"]
+    if feedback_summary:
+        candidate_id = c["CandidateID"]
+        name = c.get("Name", "")
+        role = c.get("RoleAppliedFor", "")
 
-    best_match = None
-    best_score = 0
+        # Compute sentiment score using TextBlob
+        sentiment_score = round(TextBlob(feedback_summary).sentiment.polarity, 2)
+        sentiment_decimal = Decimal(str(sentiment_score))
 
-    for c in candidates:
-        role_applied = c.get("RoleAppliedFor", "")
-        recommended = c.get("RecommendedVacancy", "")
-
-        score_applied = similarity(seniority, role_applied)
-        score_recommended = similarity(seniority, recommended)
-
-        if score_applied > best_score:
-            best_score = score_applied
-            best_match = c
-        if score_recommended > best_score:
-            best_score = score_recommended
-            best_match = c
-
-    if best_match and best_score >= 0.7:
         feedback_table.put_item(
             Item={
-                "CandidateID": best_match["CandidateID"],
-                "Round1Feedback": feedback_text,
+                "CandidateID": candidate_id,
+                "CandidateName": name,
+                "VacancyAppliedFor": role,
+                "Round1Feedback": feedback_summary,
                 "Round2Feedback": "",
                 "Round3Feedback": "",
                 "OverallFeedback": "",
-                "FinalDecision": "Pending"
+                "FinalDecision": "Pending",
+                "SentimentScore": sentiment_decimal
             }
         )
-        print(f"✅ Inserted Round 1 feedback for {best_match.get('Name')} ({seniority})")
+
+        print(f"✅ Inserted feedback for {name}")
     else:
-        print(f"⚠️ No match for: {seniority}")
+        print(f"⚠️ No FeedbackSummary found for {c.get('Name', 'Unknown')}")
+
+print("\n🎯 Seeding complete.")

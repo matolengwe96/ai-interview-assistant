@@ -13,3 +13,5 @@ PyMuPDF
 decimal
 streamlit-aggrid
 streamlit_aggrid
+textblob
+python -m textblob.download_corpora
