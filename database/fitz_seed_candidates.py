@@ -317,6 +317,86 @@ def update_candidate_embeddings():
     if skipped:
         print(f"⚠️ Skipped {len(skipped)} candidates.")
 
+# We’ll use the Candidates’ RoleAppliedFor + Skillset, match them against the Vacancies table, 
+# and ask an LLM to pick the most suitable one. The chosen vacancy’s Project becomes the RecommendedProject.
+
+def update_candidate_recommendations():
+    print("🧠 Recommending best-fit vacancy for each candidate...")
+    
+    vacancy_table = boto3.resource('dynamodb').Table('Vacancies')
+    vacancy_response = vacancy_table.scan()
+    vacancies = vacancy_response.get("Items", [])
+
+    # Pre-format text inputs
+    formatted_vacancies = [
+        {
+            "Role": v["Role"],
+            "Skillset": ", ".join(v.get("Skillset", [])),
+            "Project": v["ProjectName"]
+        }
+        for v in vacancies
+    ]
+
+    prompt = ChatPromptTemplate.from_template("""
+        You are an expert recruiter. Based on the candidate's role and skillset, 
+        choose the best-fit role and project from the list below:
+
+        Candidate:
+        Role Applied For: {role}
+        Skills: {skills}
+
+        Vacancies:
+        {vacancy_list}
+
+        Return a JSON object:
+        {{
+        "RecommendedVacancy": "<role from above>",
+        "RecommendedProject": "<corresponding project>"
+        }}
+        """)
+
+    parser = StrOutputParser()
+    chain = prompt | llm | parser
+
+    # Scan and update each candidate
+    response = table.scan()
+    for c in response.get("Items", []):
+        try:
+            role = c.get("RoleAppliedFor", "")
+            skills = ", ".join(c.get("Skillset", []))
+
+            # Format the input
+            vacancy_list = "\n".join(
+                [f"- {v['Role']} at {v['Project']} (Skills: {v['Skillset']})" for v in formatted_vacancies]
+            )
+
+            result = chain.invoke({
+                "role": role,
+                "skills": skills,
+                "vacancy_list": vacancy_list
+            })
+
+            match = re.search(r'"RecommendedVacancy"\s*:\s*"([^"]+)",\s*"RecommendedProject"\s*:\s*"([^"]+)"', result)
+            if match:
+                recommended_vacancy = match.group(1)
+                recommended_project = match.group(2)
+
+                table.update_item(
+                    Key={"CandidateID": c["CandidateID"]},
+                    UpdateExpression="SET RecommendedVacancy = :v, RecommendedProject = :p",
+                    ExpressionAttributeValues={
+                        ":v": recommended_vacancy,
+                        ":p": recommended_project
+                    }
+                )
+                print(f"✅ Recommendation updated for {c['Name']}")
+            else:
+                print(f"❌ Could not parse LLM output for {c['Name']}")
+        except Exception as e:
+            print(f"❌ Failed to update {c.get('Name')}: {e}")
+
+
+
 # Run it!
 if __name__ == "__main__":
     # ⚠️ Only uncomment this when you actually want to wipe and re-seed
@@ -328,7 +408,11 @@ if __name__ == "__main__":
     #This is the third function I added when I wanted to add new columns I didn't seed initially.
     #add_new_fields_to_existing_candidates()
 
-    update_candidate_embeddings()
+    #update_candidate_embeddings()
+
+    #This is the function where we add new columns to recommend a vacancy and project
+    # based on the role they applied for and the skills they have, and what that project requires
+    update_candidate_recommendations()
 
 # ─────────────────────────────────────────────────────
 # 8. Examples of the output of skillset

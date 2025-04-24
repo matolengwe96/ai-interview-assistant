@@ -11,3 +11,5 @@ datetime
 tempfile
 PyMuPDF
 decimal
+streamlit-aggrid
+streamlit_aggrid
