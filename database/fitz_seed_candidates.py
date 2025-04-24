@@ -395,7 +395,75 @@ def update_candidate_recommendations():
         except Exception as e:
             print(f"❌ Failed to update {c.get('Name')}: {e}")
 
+def update_shortlist_status_to_passed_round_1():
+    print("🎯 Updating ShortlistStatus to 'Passed Round 1' for all candidates...")
 
+    response = table.scan()
+    candidates = response.get("Items", [])
+    updated = 0
+    skipped = []
+
+    for item in candidates:
+        try:
+            candidate_id = item["CandidateID"]
+            table.update_item(
+                Key={"CandidateID": candidate_id},
+                UpdateExpression="SET ShortlistStatus = :s",
+                ExpressionAttributeValues={":s": "Passed Round 1"}
+            )
+            print(f"✅ Updated {item.get('Name', 'Unknown')} to Passed Round 1")
+            updated += 1
+        except Exception as e:
+            print(f"❌ Failed to update {item.get('Name', 'Unknown')} ({candidate_id}): {e}")
+            skipped.append(candidate_id)
+
+    print(f"\n🏁 Finished updating.")
+    print(f"✅ {updated} candidates updated.")
+    if skipped:
+        print(f"⚠️ {len(skipped)} updates failed: {skipped}")
+
+def seed_round1_questions_and_answers():
+    print("✍️ Seeding Round 1 Questions and Answers with dummy data...")
+
+    # Dummy questions and answers
+    dummy_questions = [
+        "What is your experience with data pipelines?",
+        "Can you explain a challenging project you've worked on?",
+        "How do you ensure data quality in your workflows?"
+    ]
+
+    dummy_answers = [
+        "I have built several data pipelines using Apache Airflow and AWS Glue.",
+        "One of the most challenging projects was integrating streaming data from IoT devices with real-time dashboards.",
+        "I use data validation checks, automated tests, and monitoring alerts to maintain data quality."
+    ]
+
+    response = table.scan()
+    candidates = response.get("Items", [])
+    updated = 0
+    skipped = []
+
+    for item in candidates:
+        try:
+            candidate_id = item["CandidateID"]
+            table.update_item(
+                Key={"CandidateID": candidate_id},
+                UpdateExpression="SET Round1Questions = :q, Round1Answers = :a",
+                ExpressionAttributeValues={
+                    ":q": dummy_questions,
+                    ":a": dummy_answers
+                }
+            )
+            print(f"✅ Updated Round 1 Q&A for: {item.get('Name', 'Unknown')}")
+            updated += 1
+        except Exception as e:
+            print(f"❌ Failed for {item.get('Name', 'Unknown')} ({candidate_id}): {e}")
+            skipped.append(candidate_id)
+
+    print(f"\n📋 Finished seeding Round 1 Questions and Answers.")
+    print(f"✅ {updated} candidates updated.")
+    if skipped:
+        print(f"⚠️ Skipped {len(skipped)} candidates: {skipped}")
 
 # Run it!
 if __name__ == "__main__":
@@ -412,7 +480,10 @@ if __name__ == "__main__":
 
     #This is the function where we add new columns to recommend a vacancy and project
     # based on the role they applied for and the skills they have, and what that project requires
-    update_candidate_recommendations()
+    #update_candidate_recommendations()
+    update_shortlist_status_to_passed_round_1() #for populating the shortlist status column
+    # seed_round1_interview_data() #for populating the round 1 interview questions and answers which was supposed to be
+    #on the InterviewQuestionsAndAnswers table, but I put it here for now.
 
 # ─────────────────────────────────────────────────────
 # 8. Examples of the output of skillset

@@ -45,25 +45,41 @@ for candidate in candidates:
     project_info = find_best_project(candidate_skillset)
 
     item = {
-        "CandidateID": candidate_id,
-        "CandidateName": candidate.get("Name", ""),
-        "RoleAppliedFor": role_applied,
-        "VacancyInterviewedFor": matching_vacancy.get("VacancyID", "") if matching_vacancy else "",
-        "ProjectInterviewedFor": project_info["ProjectName"],
-        "ResumeS3Key": candidate.get("ResumeS3Key", ""),
-        "Round1Questions": {},
-        "Round1Answers": {},
-        "Round2Questions": {},
-        "Round2Answers": {},
-        "Round3Questions": {},
-        "Round3Answers": {},
-        "Round1Date": "",
-        "Round2Date": "",
-        "Round3Date": "",
-        "LastInteractionDate": datetime.now().isoformat()
-    }
+    "CandidateID": candidate_id,
+    "CandidateName": candidate.get("Name", ""),
+    "RoleAppliedFor": role_applied,
+    "VacancyInterviewedFor": matching_vacancy.get("VacancyID", "") if matching_vacancy else "",
+    "ProjectInterviewedFor": project_info["ProjectName"],
+    "ResumeS3Key": candidate.get("ResumeS3Key", ""),
+    
+    # ✅ Dummy Round 1 Q&A
+    "Round1Questions": [
+        "What is your experience with data pipelines?",
+        "Can you explain a challenging project you've worked on?",
+        "How do you ensure data quality in your workflows?"
+    ],
+    "Round1Answers": [
+        "I have built several data pipelines using Apache Airflow and AWS Glue.",
+        "One of the most challenging projects was integrating streaming data from IoT devices with real-time dashboards.",
+        "I use data validation checks, automated tests, and monitoring alerts to maintain data quality."
+    ],
+
+    # Empty for now
+    "Round2Questions": {},
+    "Round2Answers": {},
+    "Round3Questions": {},
+    "Round3Answers": {},
+
+    "Round1Date": "",
+    "Round2Date": "",
+    "Round3Date": "",
+    "LastInteractionDate": datetime.now().isoformat()
+}
+
 
     interview_table.put_item(Item=item)
     print(f"✅ Seeded interview entry for {item['CandidateName']}")
 
 print("✅ InterviewQuestionsAndAnswers table seeding complete.")
+
+

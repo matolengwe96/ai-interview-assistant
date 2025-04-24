@@ -34,7 +34,7 @@ else:
     # ───── Format & Rename Columns ─────
     preferred_columns = [
         "Name", "RoleAppliedFor", "Email", "Phone",
-        "Skillset", "RecommendedVacancy", "RecommendedProject", "CreatedAt"
+        "Skillset", "RecommendedVacancy", "RecommendedProject", "ShortlistStatus",  "CreatedAt"
     ]
     df = df[[col for col in preferred_columns if col in df.columns]]
     df["Skillset"] = df["Skillset"].apply(lambda x: ", ".join(x) if isinstance(x, list) else x)
@@ -46,6 +46,7 @@ else:
         "RoleAppliedFor": "Role Applied For",
         "RecommendedVacancy": "Recommended Vacancy",
         "RecommendedProject": "Recommended Project",
+        "ShortlistStatus": "Shortlist Status",
         "CreatedAt": "Created At"
     }, inplace=True)
 
