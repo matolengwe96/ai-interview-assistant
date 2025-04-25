@@ -41,7 +41,7 @@ def ask_claude(question, context):
 You are a precise HR data assistant. You will be given candidate information and a question.
 Respond with ONLY the requested information in this exact format:
 
-[Header if needed]
+
 - Candidate: [Name]
   Role: [RoleAppliedFor]
   Skills: [Skillset]
@@ -102,7 +102,7 @@ def main():
                 st.error("No candidate data found")
 
     # # Optional: Collapsible debug/data view
-    # with st.expander("📄 View Raw Candidate Data"):
+    # with st.expander(" Raw Candidate Data"):
     #     for i, c in enumerate(st.session_state.candidates):
     #         st.markdown(f"**Candidate {i+1}**: {c}")
 
