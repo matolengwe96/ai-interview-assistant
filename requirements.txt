@@ -1,17 +1,10 @@
 boto3
 streamlit
 pandas
-langchain 
+langchain
 langchain_aws
-uuid
-fitz
-re
-os
-datetime
-tempfile
 PyMuPDF
-decimal
 streamlit-aggrid
-streamlit_aggrid
 textblob
-python -m textblob.download_corpora
+python-docx
+rapidfuzz
