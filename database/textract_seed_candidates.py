@@ -1,19 +1,23 @@
 import boto3
 import re
+import os
 from uuid import uuid4
 from datetime import datetime
+from dotenv import load_dotenv
 #try fitz as its easy to extract
 #if some are images, use pytesseract
 #poppler 
 #Llama 
 #claude 3.5,  sonnet
 
+load_dotenv()
+
 dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table('Candidates')
+table = dynamodb.Table(os.getenv("DYNAMO_CANDIDATES_TABLE", "Candidates"))
 s3_client = boto3.client('s3')
 textract_client = boto3.client('textract')
 
-bucket_name = 'resume-ingestion-bucket'
+bucket_name = os.getenv("S3_BUCKET_NAME", "resume-ingestion-bucket")
 parent_folder = 'data/resumes/resume/'
 
 # List folders manually or use list_objects_v2 to discover them

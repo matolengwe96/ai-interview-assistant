@@ -10,8 +10,11 @@ __pycache__/
 
 # Environment variables / secrets — NEVER commit these
 .env
-.env.*
-*.env
+.env.local
+.env.*.local
+
+# But DO commit the example file so teammates know what vars are needed
+!.env.example
 
 # AWS credentials — NEVER commit these
 .aws/

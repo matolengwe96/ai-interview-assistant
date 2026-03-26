@@ -3,6 +3,7 @@ streamlit
 pandas
 langchain
 langchain_aws
+python-dotenv
 PyMuPDF
 streamlit-aggrid
 textblob

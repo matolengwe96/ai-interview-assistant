@@ -268,6 +268,26 @@ aws configure
 
 > **Never commit AWS credentials to source control.** Use environment variables or IAM roles in production.
 
+### 5. Set your environment variables
+
+Copy the example file and fill in your own AWS resource names:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env` and replace the values with your own:
+
+```env
+AWS_REGION=eu-central-1
+S3_BUCKET_NAME=your-bucket-name
+DYNAMO_CANDIDATES_TABLE=Candidates
+DYNAMO_PROJECTS_TABLE=Projects
+# ... etc
+```
+
+The `.env` file is git-ignored — it will never be committed.
+
 ### 5. Set up DynamoDB tables
 
 Run each creation script once to provision the required tables:

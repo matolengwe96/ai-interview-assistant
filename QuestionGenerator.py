@@ -2,6 +2,7 @@
 import json
 import uuid
 import re
+import os
 from io import BytesIO
 from datetime import datetime
 
@@ -9,25 +10,29 @@ import boto3
 import fitz  # PyMuPDF
 from rapidfuzz import process
 import docx
+from dotenv import load_dotenv
+
+load_dotenv()
 
 #---------------------------------------------------------------------
 
 # --- 2. Configuration ---
-region = "eu-central-1"
-model_id = "anthropic.claude-3-haiku-20240307-v1:0"
+region = os.getenv("AWS_REGION", "eu-central-1")
+model_id = os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0")
 
 # AWS clients
 s3 = boto3.client('s3', region_name=region)
 bedrock = boto3.client('bedrock-runtime', region_name=region)
 
 # AWS resources
-candidates_table = boto3.resource('dynamodb', region_name=region).Table('Candidates')
-project_info_table = boto3.resource('dynamodb', region_name=region).Table('Projects')
-questions_table = boto3.resource('dynamodb', region_name=region).Table('zmawu-interviewquestions')
+dynamo = boto3.resource('dynamodb', region_name=region)
+candidates_table = dynamo.Table(os.getenv("DYNAMO_CANDIDATES_TABLE", "Candidates"))
+project_info_table = dynamo.Table(os.getenv("DYNAMO_PROJECTS_TABLE", "Projects"))
+questions_table = dynamo.Table(os.getenv("DYNAMO_QUESTIONS_BANK_TABLE", "zmawu-interviewquestions"))
 
 # S3 Settings
-bucket_name = "resume-ingestion-bucket"
-cv_folder_prefix = "data/resumes/"
+bucket_name = os.getenv("S3_BUCKET_NAME", "resume-ingestion-bucket")
+cv_folder_prefix = os.getenv("CV_FOLDER_PREFIX", "data/resumes/")
 career_path_folder_prefeix = "data/CareerPath/Career Path"
 
 #---------------------------------------------------------------------
